@@ -1,4 +1,6 @@
 use cozy_chess::*;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 use std::sync::{Arc, Mutex};
 uniffi::setup_scaffolding!();
 
@@ -27,41 +29,101 @@ fn value(p: Piece) -> i32 {
     match p { Piece::Pawn => 100, Piece::Knight => 320, Piece::Bishop => 330,
               Piece::Rook => 500, Piece::Queen => 900, Piece::King => 0 }
 }
-/// Material plus a small pull toward the centre, from the mover's side.
+/// Material, centre control, pawn advance and king safety, from the mover's side.
 fn eval(b: &Board) -> i32 {
+    let heavy = (b.pieces(Piece::Queen) | b.pieces(Piece::Rook)).len() > 2;
     let mut s = 0;
     for sq in b.occupied() {
         let p = b.piece_on(sq).unwrap();
+        let white = b.color_on(sq) == Some(Color::White);
         let (f, r) = (sq.file() as i32, sq.rank() as i32);
-        let centre = if p == Piece::King { 0 } else { 14 - (2 * f - 7).abs() - (2 * r - 7).abs() };
-        let v = value(p) + centre;
+        let adv = if white { r } else { 7 - r };
+        let centre = 14 - (2 * f - 7).abs() - (2 * r - 7).abs();
+        let v = value(p) + match p {
+            Piece::Pawn => adv * if heavy { 5 } else { 15 } + centre,
+            Piece::Knight | Piece::Bishop => centre * 3,
+            Piece::King => if heavy { -adv * 20 + (2 * f - 7).abs() * 5 } else { centre * 4 },
+            _ => centre,
+        };
         s += if b.color_on(sq) == Some(b.side_to_move()) { v } else { -v };
     }
     s
 }
-fn search(b: &Board, depth: u8, mut alpha: i32, beta: i32) -> i32 {
-    match b.status() {
-        GameStatus::Won => return -100_000 - depth as i32,
-        GameStatus::Drawn => return 0,
-        GameStatus::Ongoing => {}
+const MATE: i32 = 100_000;
+struct Search { tt: HashMap<u64, (u8, i32, u8, Move)>, stop: Instant, out: bool, nodes: u64 }
+impl Search {
+    fn run(&mut self, b: &Board, depth: u8, ply: i32, mut alpha: i32, beta: i32) -> i32 {
+        self.nodes += 1;
+        if self.nodes % 1024 == 0 && Instant::now() > self.stop { self.out = true; }
+        if self.out { return 0; }
+        match b.status() {
+            GameStatus::Won => return -MATE + ply,
+            GameStatus::Drawn => return 0,
+            GameStatus::Ongoing => {}
+        }
+        let quiet = depth == 0;
+        if quiet {
+            // Keep searching captures so the engine never stops mid-exchange.
+            let stand = eval(b);
+            if stand >= beta || ply > 20 { return stand; }
+            alpha = alpha.max(stand);
+        }
+        let mut first = None;
+        if let Some(&(d, s, flag, m)) = self.tt.get(&b.hash()) {
+            first = Some(m);
+            if !quiet && d >= depth && s.abs() < MATE - 1000
+                && (flag == 0 || (flag == 1 && s >= beta) || (flag == 2 && s <= alpha)) { return s; }
+        }
+        let mut list = moves(b);
+        if quiet { list.retain(|m| b.color_on(m.to) == Some(!b.side_to_move())); }
+        list.sort_by_cached_key(|&m| if Some(m) == first { i32::MIN } else if b.color_on(m.to) == Some(!b.side_to_move()) {
+            -(b.piece_on(m.to).map_or(0, value) * 10 - b.piece_on(m.from).map_or(0, value) / 10)
+        } else { 0 });
+        let (old, mut best) = (alpha, None);
+        for m in list {
+            let mut n = b.clone();
+            n.play_unchecked(m);
+            let s = -self.run(&n, depth.saturating_sub(1), ply + 1, -beta, -alpha);
+            if self.out { return 0; }
+            if s > alpha { alpha = s; best = Some(m); }
+            if alpha >= beta { break; }
+        }
+        if let (false, Some(m)) = (quiet, best) {
+            let flag = if alpha >= beta { 1 } else if alpha > old { 0 } else { 2 };
+            self.tt.insert(b.hash(), (depth, alpha, flag, m));
+        }
+        alpha
     }
-    if depth == 0 { return eval(b); }
-    let mut list = moves(b);
-    list.sort_by_key(|m| -b.piece_on(m.to).map_or(0, value));
-    for m in list {
-        let mut n = b.clone();
-        n.play_unchecked(m);
-        let s = -search(&n, depth - 1, -beta, -alpha);
-        if s >= beta { return beta; }
-        alpha = alpha.max(s);
-    }
-    alpha
 }
+/// Iterative deepening within a time budget. Returns the best move and its score.
+fn think(b: &Board, max: u8, ms: u64) -> Option<(Move, i32)> {
+    let mut s = Search { tt: HashMap::new(), stop: Instant::now() + Duration::from_millis(ms), out: false, nodes: 0 };
+    let mut best = moves(b).first().map(|&m| (m, 0));
+    for d in 1..=max {
+        let score = s.run(b, d, 0, -MATE * 2, MATE * 2);
+        if s.out { break; }
+        if let Some(e) = s.tt.get(&b.hash()) { best = Some((e.3, score)); }
+    }
+    best
+}
+/// True if the moved piece can be taken and is worth clearly more than what it captured.
+fn is_sacrifice(before: &Board, after: &Board, m: Move) -> bool {
+    let to = shown_to(before, m);
+    let gained = if before.color_on(m.to) == Some(!before.side_to_move()) { before.piece_on(m.to).map_or(0, value) } else { 0 };
+    before.piece_on(m.from).map_or(0, value) - gained >= 200 && moves(after).iter().any(|r| r.to == to)
+}
+#[derive(uniffi::Record)]
+pub struct Advice { pub from: u8, pub to: u8, pub text: String }
+fn win_pct(cp: i32) -> f64 { 50.0 + 50.0 * (2.0 / (1.0 + (-0.00368208 * cp as f64).exp()) - 1.0) }
+fn name(sq: Square) -> String { format!("{sq}") }
 
 #[uniffi::export]
 impl Game {
     #[uniffi::constructor]
     pub fn new() -> Arc<Self> { Arc::new(Game(Mutex::new(vec![Board::default()]))) }
+    /// Lesson positions. Falls back to the start position if the FEN is invalid.
+    #[uniffi::constructor]
+    pub fn from_fen(fen: String) -> Arc<Self> { Arc::new(Game(Mutex::new(vec![fen.parse().unwrap_or_default()]))) }
 
     /// 64 characters from a1 to h8; uppercase is White, '.' is empty.
     pub fn squares(&self) -> String {
@@ -96,18 +158,76 @@ impl Game {
         h.push(b);
         true
     }
-    /// Depth-limited practice opponent. Returns [from, to], empty if the game is over.
-    pub fn bot_move(&self, depth: u8) -> Vec<u8> {
+    /// Level 1 beginner, 2 casual, 3 club. Returns [from, to], empty if the game is over.
+    pub fn bot_move(&self, level: u8) -> Vec<u8> {
         if self.is_over() { return vec![]; }
+        let h = self.0.lock().unwrap().clone();
+        let b = h.last().unwrap();
+        let list = moves(b);
+        // A beginner bot plays a loose move about one turn in three.
+        let m = if level == 1 && b.hash() % 3 == 0 { Some(list[(b.hash() / 3) as usize % list.len()]) }
+            else { think(b, [2, 4, 12][(level.clamp(1, 3) - 1) as usize], 1200).map(|x| x.0) };
+        m.map_or(vec![], |m| vec![m.from as u8, shown_to(b, m) as u8])
+    }
+    /// Personality: 1 attacks, 2 defends. Picks a near-best move in that style.
+    pub fn styled_move(&self, level: u8, style: u8) -> Vec<u8> {
+        let base = self.bot_move(level);
+        if base.is_empty() || level == 1 { return base; }
         let b = self.0.lock().unwrap().last().unwrap().clone();
-        let best = moves(&b).into_iter()
-            .filter(|m| matches!(m.promotion, None | Some(Piece::Queen)))
-            .max_by_key(|&m| {
-                let mut n = b.clone();
-                n.play_unchecked(m);
-                -search(&n, depth.clamp(1, 5) - 1, -200_000, 200_000)
-            });
-        best.map_or(vec![], |m| vec![m.from as u8, shown_to(&b, m) as u8])
+        let score = |m: Move| { let mut n = b.clone(); n.play_unchecked(m); (-think(&n, 2, 40).map_or(0, |x| x.1), n) };
+        let Some(best) = find(&b, base[0], base[1]) else { return base };
+        let floor = score(best).0 - 40;
+        let pick = moves(&b).into_iter().filter(|m| matches!(m.promotion, None | Some(Piece::Queen))).find(|&m| {
+            let (s, n) = score(m);
+            let fits = if style == 1 { !n.checkers().is_empty() || b.color_on(m.to) == Some(!b.side_to_move()) }
+                else { shown_to(&b, m) != m.to };
+            fits && s >= floor && n.status() == GameStatus::Ongoing
+        });
+        pick.map_or(base, |m| vec![m.from as u8, shown_to(&b, m) as u8])
+    }
+    /// The strongest move found, with a plain-English reason.
+    pub fn advise(&self) -> Option<Advice> {
+        if self.is_over() { return None; }
+        let b = self.0.lock().unwrap().last().unwrap().clone();
+        let (m, score) = think(&b, 14, 2500)?;
+        let to = shown_to(&b, m);
+        let mut n = b.clone();
+        n.play_unchecked(m);
+        let targets = n.null_move().map_or(0, |x| moves(&x).iter()
+            .filter(|r| r.from == to && x.color_on(r.to) == Some(n.side_to_move()) && x.piece_on(r.to).map_or(true, |p| p != Piece::Pawn)).count());
+        let why = if n.status() == GameStatus::Won { "It is checkmate." }
+            else if score > MATE - 1000 { "It forces checkmate." }
+            else if is_sacrifice(&b, &n, m) { "A brilliant sacrifice!" }
+            else if targets >= 2 { "It attacks two pieces at once." }
+            else if b.color_on(m.to) == Some(!b.side_to_move()) { "It wins material or trades well." }
+            else if !n.checkers().is_empty() { "It gives check." }
+            else if to != m.to { "Castling keeps your king safe." }
+            else { "It improves your position." };
+        let standing = if score > 200 { "You are winning." } else if score > 60 { "You are better." }
+            else if score > -60 { "The game is equal." } else if score > -200 { "You are slightly behind." } else { "You are in trouble, so defend carefully." };
+        Some(Advice { from: m.from as u8, to: to as u8, text: format!("Best: {} to {}. {why} {standing}", name(m.from), name(to)) })
+    }
+    /// Coach's comment on the last move played. Call it before the reply is made.
+    pub fn review(&self) -> String {
+        let h = self.0.lock().unwrap().clone();
+        if h.len() < 2 { return String::new(); }
+        let (before, after) = (&h[h.len() - 2], &h[h.len() - 1]);
+        if after.status() == GameStatus::Won { return "Brilliant: checkmate!".into(); }
+        let Some((best, top)) = think(before, 5, 600) else { return String::new() };
+        let got = match after.status() {
+            GameStatus::Drawn => 0,
+            _ => -think(after, 4, 600).map_or(0, |x| x.1),
+        };
+        let loss = win_pct(top) - win_pct(got);
+        let tip = format!("{} to {}", name(best.from), name(shown_to(before, best)));
+        let reply = think(after, 3, 200).filter(|x| after.color_on(x.0.to) == Some(before.side_to_move()));
+        let danger = reply.map_or(String::new(), |x| format!(" Watch your piece on {}.", name(x.0.to)));
+        let played = moves(before).into_iter().find(|&m| { let mut n = before.clone(); n.play_unchecked(m); n.hash() == after.hash() });
+        if loss < 3.0 && got > -50 && played.map_or(false, |m| is_sacrifice(before, after, m)) { "Brilliant!! A sacrifice that works.".into() }
+        else if loss < 3.0 { "Good move.".into() }
+        else if loss < 10.0 { format!("Fine, but {tip} was stronger.") }
+        else if loss < 20.0 { format!("Mistake. Better was {tip}.{danger}") }
+        else { format!("Blunder. Better was {tip}.{danger}") }
     }
     /// Takes back one full turn (your move and the reply).
     pub fn undo(&self) {
@@ -161,5 +281,38 @@ mod tests {
         g.undo();
         assert_eq!(g.status(), "Your move");
         assert_eq!(g.bot_move(3).len(), 2);
+    }
+    #[test]
+    fn lessons_are_playable() {
+        let src = include_str!("../../android/app/src/main/java/com/example/chess/Lessons.kt");
+        let mut n = 0;
+        for line in src.lines().filter(|l| l.trim_start().starts_with("Lesson(\"")) {
+            let q: Vec<&str> = line.split('"').collect();
+            let (fen, mv, mate) = (q[5], q[7], q[9].contains("mate"));
+            fen.parse::<Board>().unwrap();
+            let sq = |s: &str| s.parse::<Square>().unwrap() as u8;
+            let g = Game::from_fen(fen.into());
+            assert!(g.play(sq(&mv[0..2]), sq(&mv[2..4])), "{line}");
+            assert_eq!(g.status().starts_with("Checkmate"), mate, "{line}");
+            n += 1;
+        }
+        assert_eq!(n, 20);
+    }
+    #[test]
+    fn openings_are_legal() {
+        let src = include_str!("../../android/app/src/main/java/com/example/chess/Openings.kt");
+        for line in src.lines().filter(|l| l.trim_start().starts_with("Opening(\"")) {
+            let g = Game::new();
+            for mv in line.split('"').nth(5).unwrap().split(' ') {
+                let sq = |s: &str| s.parse::<Square>().unwrap() as u8;
+                assert!(g.play(sq(&mv[0..2]), sq(&mv[2..4])), "{line} {mv}");
+            }
+        }
+    }
+    #[test]
+    fn advice_finds_mate() {
+        let a = Game::from_fen("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1".into()).advise().unwrap();
+        assert_eq!((a.from, a.to), (0, 56));
+        assert!(a.text.contains("checkmate"));
     }
 }
