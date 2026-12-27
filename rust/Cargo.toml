@@ -1,0 +1,15 @@
+[package]
+name = "chesscore"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib", "lib"]
+[features]
+bindgen = ["uniffi/cli"]
+[dependencies]
+cozy-chess = "0.3.4"
+uniffi = "0.28"
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
