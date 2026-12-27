@@ -219,7 +219,8 @@ private fun ChessScreen() {
             if (mated || name(from) + name(i) == lessons[l].move) {
                 coach = "Correct! +10 XP";
                 val stars = maxOf(1, 3 - misses)
-                if (stars > read("stars$l")) { prefs.edit().putInt("stars$l", stars).apply(); saved++ } sounds.play(R.raw.correct); celebrate(); bump("xp", 10); bump("solved$today")
+                                if (stars > read("stars$l")) { prefs.edit().putInt("stars$l", stars).apply(); saved++ }
+                sounds.play(R.raw.correct); celebrate(); bump("xp", 10); bump("solved$today")
                 if (read("done") == l) bump("done")
                 if (rush > 0) {
                     score++; thinking = true
