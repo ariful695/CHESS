@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,7 +27,7 @@ import io.github.sceneview.math.Size
  * Stable sprite IDs let Compose animate pieces between squares.
  */
 @Composable
-fun ThreeDimensionalBoard(
+internal fun ThreeDimensionalBoard(
     modifier: Modifier = Modifier,
     squares: String,
     pieces: List<Sprite>,
