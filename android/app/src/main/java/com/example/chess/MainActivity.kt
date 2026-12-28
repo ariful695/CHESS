@@ -316,7 +316,18 @@ private fun ChessScreen() {
                 infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "check")
             val onTap by rememberUpdatedState<(Int) -> Unit> { tap(it) }
             val pieces by rememberUpdatedState(squares)
-            BoxWithConstraints(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f)
+            if (boardMode == BoardRenderMode.PERSPECTIVE) {
+                ThreeDimensionalBoard(
+                    modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f),
+                    squares = squares,
+                    selected = selected,
+                    last = last,
+                    targets = targets,
+                    light = t.light,
+                    dark = t.dark,
+                    onSquareTap = { onTap(it) }
+                )
+            } else BoxWithConstraints(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f).fillMaxWidth().aspectRatio(1f)
                 .graphicsLayer {
                     rotationX = if (boardMode == BoardRenderMode.PERSPECTIVE) 11f else 0f
                     cameraDistance = 12f * density
@@ -439,6 +450,7 @@ private fun ChessScreen() {
                         onDragEnd = { drag?.let { onTap(squareAt(it)) }; drag = null },
                         onDragCancel = { drag = null })
                 }.pointerInput(px) { detectTapGestures { onTap(squareAt(it)) } })
+            }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (lesson == null && opening == null) {
