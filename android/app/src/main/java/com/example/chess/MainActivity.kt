@@ -72,7 +72,7 @@ private val themes = listOf(
     BoardTheme("Emerald", Color(0xFFD8F0D2), Color(0xFF1F7A5C), Color(0xFF06221A)),
     BoardTheme("Gold", Color(0xFFF0D58C), Color(0xFF3A3A46), Color(0xFF121218)),
 )
-private data class Sprite(val id: Int, val code: Char, val at: Int)
+internal data class Sprite(val id: Int, val code: Char, val at: Int)
 
 /** Keeps each piece's identity between positions so it can glide. */
 private class Tracker {
@@ -320,6 +320,7 @@ private fun ChessScreen() {
                 ThreeDimensionalBoard(
                     modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f),
                     squares = squares,
+                    pieces = sprites,
                     selected = selected,
                     last = last,
                     targets = targets,
