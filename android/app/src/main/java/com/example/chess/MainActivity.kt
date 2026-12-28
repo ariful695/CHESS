@@ -325,6 +325,7 @@ private fun ChessScreen() {
                     pieces = sprites,
                     captured = tracker.lost,
                     selected = selected,
+                    check = check,
                     last = last,
                     targets = targets,
                     light = t.light,
