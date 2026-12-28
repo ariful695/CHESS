@@ -117,6 +117,20 @@ pub struct Advice { pub from: u8, pub to: u8, pub text: String }
 fn win_pct(cp: i32) -> f64 { 50.0 + 50.0 * (2.0 / (1.0 + (-0.00368208 * cp as f64).exp()) - 1.0) }
 fn name(sq: Square) -> String { format!("{sq}") }
 
+#[derive(uniffi::Record, Clone)]
+pub struct MoveReview {
+    pub move_number: u32,
+    pub white_move: bool,
+    pub played: String,
+    pub best: String,
+    pub classification: String,
+    pub eval_before: i32,
+    pub eval_after: i32,
+    pub win_chance_loss: f64,
+    pub explanation: String,
+    pub fen: String,
+}
+
 #[uniffi::export]
 impl Game {
     #[uniffi::constructor]
@@ -315,4 +329,70 @@ mod tests {
         assert_eq!((a.from, a.to), (0, 56));
         assert!(a.text.contains("checkmate"));
     }
+    /// Reviews every recorded ply using the built-in search engine.
+    /// Scores are normalized to White's perspective; loss is measured in win-chance points.
+    pub fn review_game(&self) -> Vec<MoveReview> {
+        let history = self.0.lock().unwrap().clone();
+        let mut report = Vec::new();
+        for (idx, pair) in history.windows(2).enumerate() {
+            let before = &pair[0];
+            let after = &pair[1];
+            let Some((best_move, best_score)) = think(before, 7, 260) else { continue };
+            let played_move = moves(before).into_iter().find(|&m| {
+                let mut next = before.clone();
+                next.play_unchecked(m);
+                next.hash() == after.hash()
+            });
+            let Some(played_move) = played_move else { continue };
+            let played_score = if after.status() == GameStatus::Won {
+                MATE
+            } else if after.status() == GameStatus::Drawn {
+                0
+            } else {
+                -think(after, 6, 220).map_or(0, |x| x.1)
+            };
+            let loss = (win_pct(best_score) - win_pct(played_score)).max(0.0);
+            let is_best = shown_to(before, best_move) == shown_to(before, played_move);
+            let brilliant = is_sacrifice(before, after, played_move) && loss < 2.5;
+            let (classification, explanation) = if brilliant {
+                ("Brilliant", "A sound sacrifice that keeps the position strong.")
+            } else if is_best {
+                ("Best", "You found the engine's top move.")
+            } else if loss < 0.8 {
+                ("Great", "An excellent move with almost no evaluation loss.")
+            } else if loss < 2.0 {
+                ("Excellent", "A very strong move.")
+            } else if loss < 5.0 {
+                ("Good", "A good move; the position remains close to the best line.")
+            } else if loss < 10.0 {
+                ("Inaccuracy", "A better continuation was available.")
+            } else if loss < 20.0 {
+                ("Mistake", "This gives away a meaningful part of your advantage.")
+            } else {
+                ("Blunder", "This substantially worsens your position.")
+            };
+            let white_before = if before.side_to_move() == Color::White { best_score } else { -best_score };
+            let white_after = if before.side_to_move() == Color::White { played_score } else { -played_score };
+            let coordinate = |m: Move| format!("{}{}", name(m.from), name(shown_to(before, m)));
+            let best_text = coordinate(best_move);
+            let played_text = coordinate(played_move);
+            let fen = before.to_string();
+            report.push(MoveReview {
+                move_number: (idx / 2 + 1) as u32,
+                white_move: before.side_to_move() == Color::White,
+                played: played_text,
+                best: best_text.clone(),
+                classification: classification.into(),
+                eval_before: white_before,
+                eval_after: white_after,
+                win_chance_loss: (loss * 10.0).round() / 10.0,
+                explanation: if is_best { explanation.into() } else {
+                    format!("{explanation} Best was {best_text}.")
+                },
+                fen,
+            });
+        }
+        report
+    }
+
 }
