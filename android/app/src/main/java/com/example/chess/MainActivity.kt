@@ -319,19 +319,40 @@ private fun ChessScreen() {
             val onTap by rememberUpdatedState<(Int) -> Unit> { tap(it) }
             val pieces by rememberUpdatedState(squares)
             if (boardMode == BoardRenderMode.PERSPECTIVE) {
-                ThreeDimensionalBoard(
-                    modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f),
-                    squares = squares,
-                    pieces = sprites,
-                    captured = tracker.lost,
-                    selected = selected,
-                    check = check,
-                    last = last,
-                    targets = targets,
-                    light = t.light,
-                    dark = t.dark,
-                    onSquareTap = { onTap(it) }
-                )
+                Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f)) {
+                    ThreeDimensionalBoard(
+                        modifier = Modifier.fillMaxSize(),
+                        squares = squares,
+                        pieces = sprites,
+                        captured = tracker.lost,
+                        selected = selected,
+                        check = check,
+                        last = last,
+                        targets = targets,
+                        light = t.light,
+                        dark = t.dark,
+                        onSquareTap = { onTap(it) }
+                    )
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = lesson == null && status.let { it.startsWith("Checkmate") || it.startsWith("Draw") },
+                        modifier = Modifier.align(Alignment.Center).zIndex(5f),
+                        enter = scaleIn(spring(0.45f, 250f)) + fadeIn(),
+                        exit = fadeOut()
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = Color(0xE6101418),
+                            shadowElevation = 16.dp
+                        ) {
+                            Text(
+                                shown(status),
+                                Modifier.padding(horizontal = 28.dp, vertical = 22.dp),
+                                color = Color(0xFFFFD166),
+                                style = MaterialTheme.typography.headlineSmall
+                            )
+                        }
+                    }
+                }
             } else BoxWithConstraints(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f)
                 .graphicsLayer {
                     rotationX = 0f
