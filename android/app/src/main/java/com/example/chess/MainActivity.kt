@@ -498,7 +498,6 @@ private fun ChessScreen() {
             }
         }
     }
-    }
 }
 
 @Composable
