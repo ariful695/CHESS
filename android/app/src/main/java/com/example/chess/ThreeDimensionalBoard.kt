@@ -29,6 +29,7 @@ fun ThreeDimensionalBoard(
     modifier: Modifier = Modifier,
     squares: String,
     pieces: List<Sprite>,
+    captured: List<Sprite> = emptyList(),
     selected: Int?,
     last: List<Int>,
     targets: List<Int>,
@@ -77,7 +78,8 @@ fun ThreeDimensionalBoard(
             false
         }
     ) {
-        LightNode(type = LightManager.Type.SUN)
+        LightNode(type = LightManager.Type.SUN, intensity = 30_000f, apply = { castShadows(true) })
+        LightNode(type = LightManager.Type.POINT, intensity = 650f, position = Position(0f, 1.15f, 0f), apply = { falloff(3f) })
 
         CubeNode(
             size = Size(1.82f, 0.10f, 1.82f),
@@ -106,6 +108,23 @@ fun ThreeDimensionalBoard(
             )
         }
 
+        captured.forEach { piece ->
+            key("captured-" + piece.id) {
+                val type = piece.code.lowercaseChar()
+                val color = if (piece.code.isUpperCase()) "white" else "black"
+                val model = rememberModelInstance(modelLoader, "models/" + type + "_" + color + ".glb")
+                var removed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                androidx.compose.runtime.LaunchedEffect(piece.id) { kotlinx.coroutines.delay(430); removed = true }
+                val progress by animateFloatAsState(if (removed) 1f else 0f, tween(430, easing = FastOutSlowInEasing), label = "capture-" + piece.id)
+                if (progress < 0.99f) {
+                    model?.let {
+                        ModelNode(modelInstance = it, scaleToUnits = 0.20f * (1f - progress).coerceAtLeast(0.04f),
+                            position = Position((piece.at % 8 - 3.5f) * 0.21f, progress * 0.28f - 0.012f, (3.5f - piece.at / 8) * 0.21f),
+                            apply = { isTouchable = false })
+                    }
+                }
+            }
+        }
         pieces.forEach { piece ->
             key(piece.id) {
                 val type = piece.code.lowercaseChar()
