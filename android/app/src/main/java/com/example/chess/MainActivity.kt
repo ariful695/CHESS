@@ -85,8 +85,10 @@ private class Tracker {
         val taken = stay.map { it.at }.toSet()
         val arrived = (0..63).filter { squares[it] != '.' && it !in taken }.map { i ->
             val from = gone.firstOrNull { it.code == squares[i] }
-            if (from != null) gone.remove(from)
-            Sprite(from?.id ?: next++, squares[i], i)
+            val promotedPawn = if (i / 8 == 0 || i / 8 == 7) gone.firstOrNull { it.code == if (squares[i].isUpperCase()) 'P' else 'p' } else null
+            val identity = from ?: promotedPawn
+            if (identity != null) gone.remove(identity)
+            Sprite(identity?.id ?: next++, squares[i], i)
         }
         old = stay + arrived
         lost = gone
@@ -321,6 +323,7 @@ private fun ChessScreen() {
                     modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f),
                     squares = squares,
                     pieces = sprites,
+                    captured = tracker.lost,
                     selected = selected,
                     last = last,
                     targets = targets,
