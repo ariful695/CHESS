@@ -18,6 +18,7 @@ import io.github.sceneview.rememberMaterialLoader
 import io.github.sceneview.rememberModelInstance
 import io.github.sceneview.rememberModelLoader
 import io.github.sceneview.math.Position
+import io.github.sceneview.math.Scale
 import io.github.sceneview.math.Size
 
 /**
@@ -118,7 +119,7 @@ fun ThreeDimensionalBoard(
                 val progress by animateFloatAsState(if (removed) 1f else 0f, tween(430, easing = FastOutSlowInEasing), label = "capture-" + piece.id)
                 if (progress < 0.99f) {
                     model?.let {
-                        ModelNode(modelInstance = it, scaleToUnits = 0.20f * (1f - progress).coerceAtLeast(0.04f),
+                        ModelNode(modelInstance = it, scale = Scale(0.32f * (1f - progress).coerceAtLeast(0.04f)),
                             position = Position((piece.at % 8 - 3.5f) * 0.21f, progress * 0.28f - 0.012f, (3.5f - piece.at / 8) * 0.21f),
                             apply = { isTouchable = false })
                     }
@@ -150,7 +151,7 @@ fun ThreeDimensionalBoard(
                 model?.let {
                     ModelNode(
                         modelInstance = it,
-                        scaleToUnits = 0.20f,
+                        scale = Scale(0.32f),
                         position = Position(x, lift - 0.012f, z),
                         apply = { name = "square-${piece.at}" }
                     )
