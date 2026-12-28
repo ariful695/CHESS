@@ -5,8 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o chess-app-v9.zip
-      - uses: actions/setup-java@v4
+      - run: unzip -o "$(ls chess-app-v*.zip | sort -V | tail -1)"      - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.11.1 }
