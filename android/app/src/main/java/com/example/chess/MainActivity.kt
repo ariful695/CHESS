@@ -137,6 +137,7 @@ private fun ChessScreen() {
     var last by remember { mutableStateOf(emptyList<Int>()) }
     var thinking by remember { mutableStateOf(false) }
     var coach by remember { mutableStateOf("I will comment on every move you make.") }
+    var reviewItems by remember { mutableStateOf<List<uniffi.chesscore.MoveReview>>(emptyList()) }
     val burst = remember { Animatable(1f) }
     val party = remember { Animatable(1f) }
     val context = LocalContext.current
@@ -265,7 +266,16 @@ private fun ChessScreen() {
             Icon(if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "Sound", tint = t.light)
         }
         Box(Modifier.weight(1f)) {
-        if (tab == 2) More(today, onOpening = { n -> friend = false; open(null); opening = n; coach = openings[n].idea + " Play White's first move." },
+        if (tab == 3) GameReviewScreen(
+            reviews = reviewItems,
+            onClose = { tab = 1 },
+            onPractice = { fen ->
+                game = Game.fromFen(fen)
+                selected = null; last = emptyList(); arrow = null; tab = 1; version++
+                coach = "Practice this position. Find the strongest continuation."
+            }
+        )
+        else if (tab == 2) More(today, onOpening = { n -> friend = false; open(null); opening = n; coach = openings[n].idea + " Play White's first move." },
             onRush = { score = 0; rush = 60; open(lessons.indices.random()) })
         else if (tab == 0) Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val xp = read("xp")
@@ -490,6 +500,16 @@ private fun ChessScreen() {
                             thinking = false
                         }
                     }) { Icon(Icons.Filled.Lightbulb, null); Text(" Best") }
+                    if (status.startsWith("Checkmate") || status.startsWith("Draw")) {
+                        OutlinedButton(enabled = !thinking, onClick = {
+                            thinking = true
+                            scope.launch {
+                                reviewItems = withContext(Dispatchers.Default) { game.reviewGame() }
+                                tab = 3
+                                thinking = false
+                            }
+                        }) { Text("Review Game") }
+                    }
                 } else Button(enabled = !thinking, onClick = { rush = 0; tab = if (opening != null) 2 else 0 }) { Text("Back") }
             }
             if (lesson == null && opening == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
