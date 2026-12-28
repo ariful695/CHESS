@@ -21,7 +21,7 @@ fun BoardModeSelector(
         FilterChip(
             selected = boardMode == BoardRenderMode.PERSPECTIVE,
             onClick = { onModeChange(BoardRenderMode.PERSPECTIVE) },
-            label = { Text("3D Preview") }
+            label = { Text("Full 3D") }
         )
     }
 }
