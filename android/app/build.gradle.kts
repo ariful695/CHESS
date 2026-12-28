@@ -14,8 +14,8 @@ android {
         versionName = "0.1"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
-    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    kotlinOptions { jvmTarget = "17" }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
+    kotlinOptions { jvmTarget = "21" }
     buildFeatures { compose = true }
 }
 dependencies {
@@ -25,4 +25,5 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("net.java.dev.jna:jna:5.17.0@aar")
+    implementation("io.github.sceneview:sceneview:4.18.0")
 }
