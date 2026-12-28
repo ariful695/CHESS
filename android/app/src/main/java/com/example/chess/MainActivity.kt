@@ -114,6 +114,7 @@ private fun ChessScreen() {
     fun bump(key: String, by: Int = 1) { prefs.edit().putInt(key, prefs.getInt(key, 0) + by).apply(); saved++ }
 
     var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
+    var boardMode by remember { mutableStateOf(BoardRenderMode.fromStored(prefs.getInt("board_mode", 0))) }
     var level by remember { mutableIntStateOf(1) }
     var lesson by remember { mutableStateOf<Int?>(null) }
     var tab by remember { mutableIntStateOf(0) }
@@ -317,6 +318,9 @@ private fun ChessScreen() {
             val pieces by rememberUpdatedState(squares)
             BoxWithConstraints(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f)
                 .graphicsLayer {
+                    rotationX = if (boardMode == BoardRenderMode.PERSPECTIVE) 11f else 0f
+                    cameraDistance = 12f * density
+                    transformOrigin = TransformOrigin(0.5f, 0.5f)
                     val b = burst.value
                     translationX = if (b < 1f) sin(b * 45f) * (1f - b) * (1f - b) * 7.dp.toPx() else 0f
                 }.shadow(18.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))) {
@@ -462,6 +466,10 @@ private fun ChessScreen() {
                         label = { Text(if (m == 0) "No clock" else "$m min") })
                 }
             }
+            BoardModeSelector(boardMode = boardMode, onModeChange = { mode ->
+                boardMode = mode
+                prefs.edit().putInt("board_mode", mode.storedValue).apply()
+            })
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 themes.forEachIndexed { n, b ->
                     FilterChip(selected = theme == n, label = { Text(b.name) },
