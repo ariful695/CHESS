@@ -32,6 +32,7 @@ fun ThreeDimensionalBoard(
     pieces: List<Sprite>,
     captured: List<Sprite> = emptyList(),
     selected: Int?,
+    check: Int? = null,
     last: List<Int>,
     targets: List<Int>,
     light: Color,
@@ -59,6 +60,9 @@ fun ThreeDimensionalBoard(
     }
     val boardBase = androidx.compose.runtime.remember(materialLoader) {
         materialLoader.createColorInstance(Color(0xFF171B22), roughness = 0.72f)
+    }
+    val checkMaterial = androidx.compose.runtime.remember(materialLoader) {
+        materialLoader.createColorInstance(Color(0xFFD94343), roughness = 0.58f)
     }
 
     SceneView(
@@ -88,6 +92,17 @@ fun ThreeDimensionalBoard(
             materialInstance = boardBase,
             apply = { isTouchable = false }
         )
+
+        if (check != null) {
+            val file = check % 8
+            val rank = check / 8
+            CubeNode(
+                size = Size(0.211f, 0.012f, 0.211f),
+                position = Position((file - 3.5f) * 0.21f, 0.018f, (3.5f - rank) * 0.21f),
+                materialInstance = checkMaterial,
+                apply = { isTouchable = false }
+            )
+        }
 
         for (index in 0 until 64) {
             val file = index % 8
