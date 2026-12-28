@@ -141,52 +141,93 @@ class PuzzleProgressStore(context: Context) {
 class StockfishUci(private val executablePath: String) : AutoCloseable {
     private var process: Process? = null
     private var input: java.io.BufferedWriter? = null
-    private var output: java.io.BufferedReader? = null
+    private var outputThread: Thread? = null
+    private val outputLines = java.util.concurrent.LinkedBlockingQueue<String>()
 
     @Synchronized
-    fun start(): Boolean = runCatching {
+    fun start(): Boolean {
         if (process?.isAlive == true) return true
-        val p = ProcessBuilder(executablePath).redirectErrorStream(true).start()
-        process = p
-        input = p.outputStream.bufferedWriter()
-        output = p.inputStream.bufferedReader()
-        send("uci")
-        awaitLine("uciok", 5000)
-        send("isready")
-        awaitLine("readyok", 5000)
-        true
-    }.getOrDefault(false)
+        close()
+        return runCatching {
+            val p = ProcessBuilder(executablePath).redirectErrorStream(true).start()
+            process = p
+            input = p.outputStream.bufferedWriter()
+            outputLines.clear()
+            outputThread = Thread({
+                runCatching {
+                    p.inputStream.bufferedReader().useLines { lines ->
+                        lines.forEach { line -> outputLines.offer(line) }
+                    }
+                }
+            }, "stockfish-output").apply { isDaemon = true; start() }
+
+            send("uci")
+            if (!awaitLine("uciok", 5000)) {
+                close()
+                return false
+            }
+            send("isready")
+            if (!awaitLine("readyok", 5000)) {
+                close()
+                return false
+            }
+            true
+        }.getOrDefault(false)
+    }
 
     @Synchronized
     fun analyse(fen: String, depth: Int = 12, multiPv: Int = 2, timeoutMs: Long = 8000): List<String> {
         require(depth in 1..30 && multiPv in 1..5)
+        require(fen.isNotBlank() && !fen.contains('\n') && !fen.contains('\r'))
+        require(timeoutMs > 0)
         if (!start()) return emptyList()
+
+        outputLines.clear()
         send("setoption name MultiPV value $multiPv")
         send("position fen $fen")
         send("go depth $depth")
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
         val lines = mutableListOf<String>()
-        while (System.nanoTime() < deadline) {
-            val line = output?.readLine() ?: break
+        while (true) {
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0) break
+            val line = outputLines.poll(remaining, TimeUnit.NANOSECONDS) ?: break
             if (line.startsWith("info ") && line.contains(" pv ")) lines += line
-            if (line.startsWith("bestmove ")) { lines += line; break }
+            if (line.startsWith("bestmove ")) {
+                lines += line
+                break
+            }
+            if (process?.isAlive != true) break
         }
-        if (lines.none { it.startsWith("bestmove ") }) send("stop")
+        if (lines.none { it.startsWith("bestmove ") }) {
+            runCatching { send("stop") }
+        }
         return lines
     }
 
-    private fun send(command: String) { input?.apply { write(command); newLine(); flush() } }
+    private fun send(command: String) {
+        input?.apply { write(command); newLine(); flush() }
+    }
+
     private fun awaitLine(expected: String, timeoutMs: Long): Boolean {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-        while (System.nanoTime() < deadline) if (output?.readLine()?.contains(expected) == true) return true
-        return false
+        while (true) {
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0) return false
+            val line = outputLines.poll(remaining, TimeUnit.NANOSECONDS) ?: return false
+            if (line.contains(expected)) return true
+            if (process?.isAlive != true) return false
+        }
     }
 
     @Synchronized
     override fun close() {
         runCatching { send("quit") }
         runCatching { process?.destroy() }
-        process = null; input = null; output = null
+        process = null
+        input = null
+        outputThread = null
+        outputLines.clear()
     }
 }
 
