@@ -327,9 +327,9 @@ private fun ChessScreen() {
                     dark = t.dark,
                     onSquareTap = { onTap(it) }
                 )
-            } else BoxWithConstraints(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f).fillMaxWidth().aspectRatio(1f)
+            } else BoxWithConstraints(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f)
                 .graphicsLayer {
-                    rotationX = if (boardMode == BoardRenderMode.PERSPECTIVE) 11f else 0f
+                    rotationX = 0f
                     cameraDistance = 12f * density
                     transformOrigin = TransformOrigin(0.5f, 0.5f)
                     val b = burst.value
