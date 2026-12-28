@@ -84,8 +84,8 @@ internal fun ThreeDimensionalBoard(
             false
         }
     ) {
-        LightNode(type = LightManager.Type.SUN, intensity = 30_000f, apply = { castShadows(true) })
-        LightNode(type = LightManager.Type.POINT, intensity = 650f, position = Position(0f, 1.15f, 0f), apply = { falloff(3f) })
+        // Keep real-time shadows disabled for stable frame times on entry-level Android GPUs.
+        LightNode(type = LightManager.Type.SUN, intensity = 24_000f, apply = { castShadows(false) })
 
         CubeNode(
             size = Size(1.82f, 0.10f, 1.82f),
