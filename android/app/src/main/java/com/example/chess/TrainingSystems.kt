@@ -262,8 +262,20 @@ class StockfishUci(private val executablePath: String) : AutoCloseable {
 
     @Synchronized
     override fun close() {
+        val active = process
+        val reader = outputThread
         runCatching { send("quit") }
-        runCatching { process?.destroy() }
+        if (active != null) {
+            val exited = runCatching { active.waitFor(300, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+            if (!exited) {
+                runCatching { active.destroy() }
+                val stopped = runCatching { active.waitFor(500, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+                if (!stopped) runCatching { active.destroyForcibly() }
+            }
+        }
+        if (reader != null && reader !== Thread.currentThread()) {
+            runCatching { reader.join(250) }
+        }
         process = null
         input = null
         outputThread = null
