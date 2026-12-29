@@ -139,6 +139,11 @@ impl Game {
     #[uniffi::constructor]
     pub fn from_fen(fen: String) -> Arc<Self> { Arc::new(Game(Mutex::new(vec![fen.parse().unwrap_or_default()]))) }
 
+    /// Current position in standard Forsyth-Edwards Notation.
+    pub fn fen(&self) -> String {
+        self.0.lock().unwrap().last().unwrap().to_string()
+    }
+
     /// 64 characters from a1 to h8; uppercase is White, '.' is empty.
     pub fn squares(&self) -> String {
         let h = self.0.lock().unwrap();
