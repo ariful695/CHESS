@@ -38,11 +38,12 @@ private fun remind(context: Context) {
 }
 
 @Composable
-fun More(today: Long, onOpening: (Int) -> Unit, onRush: () -> Unit) {
+fun More(today: Long, onOpening: (Int) -> Unit, onRush: () -> Unit, onPuzzles: () -> Unit) {
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("progress", 0)
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) remind(context) }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onPuzzles, modifier = Modifier.fillMaxWidth()) { Text("Lichess puzzles • Spaced repetition") }
         Button(onClick = onRush, modifier = Modifier.fillMaxWidth()) { Text("Puzzle rush, 60 seconds (best ${prefs.getInt("best", 0)})") }
         Text("Openings", style = MaterialTheme.typography.titleLarge, color = Color.White)
         openings.forEachIndexed { n, o ->

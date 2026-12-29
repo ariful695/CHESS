@@ -11,6 +11,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
+import uniffi.chesscore.Game
+import uniffi.chesscore.MoveReview
+import kotlin.math.exp
 
 /**
  * Downloads the official Stockfish 19 Android build on demand, verifies the
@@ -31,13 +34,98 @@ object StockfishEngine {
         )
     )
 
-    suspend fun analyse(context: Context, fen: String): List<String> = withContext(Dispatchers.IO) {
+    suspend fun analyse(
+        context: Context,
+        fen: String,
+        depth: Int = 14,
+        multiPv: Int = 3
+    ): List<String> = withContext(Dispatchers.IO) {
         val executable = installIfNeeded(context.applicationContext)
         StockfishUci(executable.absolutePath).use { engine ->
             check(engine.start()) { "Stockfish did not complete the UCI handshake." }
-            engine.analyse(fen, depth = 14, multiPv = 1, timeoutMs = 20_000L)
+            engine.analyse(fen, depth = depth, multiPv = multiPv, timeoutMs = 20_000L)
         }
     }
+
+    private data class PositionScore(val whiteCp: Int, val bestMove: String, val depth: Int)
+
+    private fun parsePositionScore(lines: List<String>, fen: String): PositionScore? {
+        val best = lines.lastOrNull { it.startsWith("bestmove ") }
+            ?.split(Regex("\\s+"))?.getOrNull(1)?.takeIf { it.length >= 4 } ?: return null
+        val info = lines.filter { it.startsWith("info depth ") && it.contains(" pv ") &&
+            (!it.contains(" multipv ") || it.contains(" multipv 1 ")) &&
+            !it.contains(" upperbound") && !it.contains(" lowerbound") }
+            .maxByOrNull { line -> Regex("depth (\\d+)").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 0 }
+            ?: return null
+        val cp = Regex("score cp (-?\\d+)").find(info)?.groupValues?.get(1)?.toIntOrNull()
+            ?: Regex("score mate (-?\\d+)").find(info)?.groupValues?.get(1)?.toIntOrNull()?.let {
+                if (it < 0) -30_000 else 30_000
+            } ?: return null
+        val depth = Regex("depth (\\d+)").find(info)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val whiteCp = if (fen.split(' ').getOrNull(1) == "b") -cp else cp
+        return PositionScore(whiteCp, best, depth)
+    }
+
+    private fun winChance(cp: Int): Double =
+        50.0 + 50.0 * (2.0 / (1.0 + exp(-0.00368208 * cp.toDouble())) - 1.0)
+
+    private fun squareIndex(text: String): Int? {
+        if (text.length < 2 || text[0] !in 'a'..'h' || text[1] !in '1'..'8') return null
+        return (text[1] - '1') * 8 + (text[0] - 'a')
+    }
+
+    private fun uciText(move: String): String = if (move.length < 4) move else move.take(4)
+
+    /** Analyze every recorded ply with one persistent Stockfish process. */
+    suspend fun review(context: Context, baseline: List<MoveReview>): List<MoveReview> =
+        withContext(Dispatchers.IO) {
+            if (baseline.isEmpty()) return@withContext baseline
+            val executable = installIfNeeded(context.applicationContext)
+            StockfishUci(executable.absolutePath).use { engine ->
+                check(engine.start()) { "Stockfish did not complete the UCI handshake." }
+                baseline.map { item ->
+                    val beforeLines = engine.analyse(item.fen, depth = 11, multiPv = 2, timeoutMs = 9_000L)
+                    val before = parsePositionScore(beforeLines, item.fen)
+                    val from = squareIndex(item.played.take(2))
+                    val to = squareIndex(item.played.drop(2).take(2))
+                    if (before == null || from == null || to == null) return@map item
+                    val afterGame = Game.fromFen(item.fen)
+                    if (!afterGame.play(from.toUByte(), to.toUByte())) return@map item
+                    val afterFen = afterGame.fen()
+                    val afterLines = engine.analyse(afterFen, depth = 10, multiPv = 1, timeoutMs = 8_000L)
+                    val after = parsePositionScore(afterLines, afterFen) ?: return@map item
+                    val loss = (if (item.whiteMove) winChance(before.whiteCp) - winChance(after.whiteCp)
+                        else winChance(after.whiteCp) - winChance(before.whiteCp)).coerceAtLeast(0.0)
+                    val sameMove = uciText(before.bestMove) == uciText(item.played)
+                    val grade = when {
+                        sameMove -> "Best"
+                        loss < 0.8 -> "Great"
+                        loss < 2.0 -> "Excellent"
+                        loss < 5.0 -> "Good"
+                        loss < 10.0 -> "Inaccuracy"
+                        loss < 20.0 -> "Mistake"
+                        else -> "Blunder"
+                    }
+                    val explanation = if (sameMove) {
+                        "Stockfish found this as the top move at depth \${before.depth}."
+                    } else {
+                        "Stockfish preferred \${uciText(before.bestMove)} at depth \${before.depth}; estimated win-chance loss: \${"%.1f".format(loss)} percentage points."
+                    }
+                    MoveReview(
+                        moveNumber = item.moveNumber,
+                        whiteMove = item.whiteMove,
+                        played = item.played,
+                        best = uciText(before.bestMove),
+                        classification = grade,
+                        evalBefore = before.whiteCp,
+                        evalAfter = after.whiteCp,
+                        winChanceLoss = (loss * 10.0).toInt() / 10.0,
+                        explanation = explanation,
+                        fen = item.fen
+                    )
+                }
+            }
+        }
 
     private fun installIfNeeded(context: Context): File {
         val abi = Build.SUPPORTED_ABIS.firstOrNull { it in assets }

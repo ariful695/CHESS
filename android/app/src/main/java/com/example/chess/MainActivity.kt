@@ -116,7 +116,10 @@ private fun ChessScreen() {
     fun bump(key: String, by: Int = 1) { prefs.edit().putInt(key, prefs.getInt(key, 0) + by).apply(); saved++ }
 
     var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
-    var boardMode by remember { mutableStateOf(BoardRenderMode.fromStored(prefs.getInt("board_mode", 0))) }
+    var boardMode by remember { mutableStateOf(BoardRenderMode.fromStored(prefs.getInt("board_mode", 1))) }
+    var cameraYaw by remember { mutableFloatStateOf(0f) }
+    var cameraTilt by remember { mutableFloatStateOf(12f) }
+    var stockfishReport by remember { mutableStateOf("") }
     var level by remember { mutableIntStateOf(1) }
     var lesson by remember { mutableStateOf<Int?>(null) }
     var tab by remember { mutableIntStateOf(0) }
@@ -266,7 +269,8 @@ private fun ChessScreen() {
             Icon(if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "Sound", tint = t.light)
         }
         Box(Modifier.weight(1f)) {
-        if (tab == 3) GameReviewScreen(
+        if (tab == 4) LichessPuzzleScreen(onClose = { tab = 2 })
+        else if (tab == 3) GameReviewScreen(
             reviews = reviewItems,
             onClose = { tab = 1 },
             onPractice = { fen ->
@@ -276,7 +280,8 @@ private fun ChessScreen() {
             }
         )
         else if (tab == 2) More(today, onOpening = { n -> friend = false; open(null); opening = n; coach = openings[n].idea + " Play White's first move." },
-            onRush = { score = 0; rush = 60; open(lessons.indices.random()) })
+            onRush = { score = 0; rush = 60; open(lessons.indices.random()) },
+            onPuzzles = { tab = 4 })
         else if (tab == 0) Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val xp = read("xp")
             val rank = listOf("Pawn", "Knight", "Bishop", "Rook", "Queen", "King", "Grandmaster")[minOf(6, xp / 50)]
@@ -314,15 +319,24 @@ private fun ChessScreen() {
             if (thinking) LinearProgressIndicator(Modifier.fillMaxWidth())
             val bob by rememberInfiniteTransition(label = "o").animateFloat(-1f, 1f,
                 infiniteRepeatable(tween(if (thinking) 350 else 1400), RepeatMode.Reverse), label = "bob")
-            val face = if (thinking) R.drawable.owl_think else if (listOf("Blunder", "Mistake", "Not quite").any { coach.startsWith(it) }) R.drawable.owl_sad else R.drawable.owl_happy
+            val owlMood = when {
+                thinking -> OwlMood.THINKING
+                status.startsWith("Checkmate") && status.contains("won") -> OwlMood.VICTORY
+                listOf("Blunder", "Mistake", "Not quite").any { coach.startsWith(it) } -> OwlMood.SAD
+                coach.startsWith("Correct") || coach.startsWith("Brilliant") -> OwlMood.HAPPY
+                else -> OwlMood.NEUTRAL
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Image(painterResource(face), "Coach", Modifier.size(64.dp).graphicsLayer { translationY = bob * 3.dp.toPx(); rotationZ = if (thinking) bob * 8f else 0f })
+            OwlMascot(owlMood, Modifier.size(64.dp).graphicsLayer { translationY = bob * 3.dp.toPx(); rotationZ = if (thinking) bob * 8f else 0f })
             Surface(Modifier.weight(1f), shape = RoundedCornerShape(16.dp), color = Color.White.copy(alpha = 0.1f)) {
                 AnimatedContent(coach, Modifier.fillMaxWidth().padding(12.dp),
                     transitionSpec = { (slideInVertically { it } + fadeIn()) togetherWith fadeOut() }, label = "coach") {
                     Text(it, color = Color.White)
                 }
             }
+            }
+            if (stockfishReport.isNotBlank()) {
+                Text(stockfishReport, color = Color(0xFF9ED9B6), style = MaterialTheme.typography.bodySmall)
             }
             val pulse by rememberInfiniteTransition(label = "p").animateFloat(0.35f, 0.95f,
                 infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "check")
@@ -331,7 +345,11 @@ private fun ChessScreen() {
             if (boardMode == BoardRenderMode.PERSPECTIVE) {
                 Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f)) {
                     ThreeDimensionalBoard(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            rotationY = cameraYaw
+                            rotationX = cameraTilt
+                            cameraDistance = 14f * density
+                        },
                         squares = squares,
                         pieces = sprites,
                         captured = tracker.lost,
@@ -506,11 +524,16 @@ private fun ChessScreen() {
                     OutlinedButton(enabled = !thinking, onClick = {
                         thinking = true
                         scope.launch {
-                            val result = runCatching { StockfishEngine.analyse(context, game.fen()) }
+                            val result = runCatching { StockfishEngine.analyse(context, game.fen(), depth = 14, multiPv = 3) }
                             result.onSuccess { lines ->
                                 val uci = lines.lastOrNull { it.startsWith("bestmove ") }?.split(" ")?.getOrNull(1)
                                 val depth = lines.lastOrNull { it.startsWith("info depth ") }
                                     ?.substringAfter("info depth ")?.substringBefore(' ') ?: "?"
+                                val principalLines = lines.filter { it.startsWith("info depth ") && it.contains(" pv ") }
+                                    .takeLast(3).mapIndexed { index, line -> "PV ${index + 1}: ${line.substringAfter(" pv ").take(42)}" }
+                                val scoreLine = lines.lastOrNull { it.startsWith("info depth ") && it.contains(" score ") }
+                                val scoreText = scoreLine?.let { Regex("score (cp|mate) (-?\\d+)").find(it)?.let { m -> "${m.groupValues[1]} ${m.groupValues[2]}" } } ?: "score unavailable"
+                                stockfishReport = "Stockfish depth $depth • $scoreText\n" + principalLines.joinToString("\n")
                                 if (uci != null && uci.length >= 4 && uci[0] in 'a'..'h' && uci[1] in '1'..'8'
                                     && uci[2] in 'a'..'h' && uci[3] in '1'..'8') {
                                     val from = (uci[1] - '1') * 8 + (uci[0] - 'a')
@@ -530,7 +553,9 @@ private fun ChessScreen() {
                         OutlinedButton(enabled = !thinking, onClick = {
                             thinking = true
                             scope.launch {
-                                reviewItems = withContext(Dispatchers.Default) { game.reviewGame() }
+                                val baseReview = withContext(Dispatchers.Default) { game.reviewGame() }
+                                reviewItems = runCatching { StockfishEngine.review(context, baseReview) }
+                                    .getOrElse { baseReview }
                                 tab = 3
                                 thinking = false
                             }
@@ -560,6 +585,16 @@ private fun ChessScreen() {
                 boardMode = mode
                 prefs.edit().putInt("board_mode", mode.storedValue).apply()
             })
+            if (boardMode == BoardRenderMode.PERSPECTIVE) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { cameraYaw = (cameraYaw - 12f).coerceAtLeast(-36f) }) { Text("Orbit ◀") }
+                    OutlinedButton(onClick = { cameraYaw = (cameraYaw + 12f).coerceAtMost(36f) }) { Text("Orbit ▶") }
+                    OutlinedButton(onClick = { cameraTilt = (cameraTilt + 5f).coerceAtMost(32f) }) { Text("Tilt +") }
+                    OutlinedButton(onClick = { cameraTilt = (cameraTilt - 5f).coerceAtLeast(0f) }) { Text("Tilt −") }
+                    TextButton(onClick = { cameraYaw = 0f; cameraTilt = 12f }) { Text("Reset") }
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
