@@ -500,6 +500,29 @@ private fun ChessScreen() {
                             thinking = false
                         }
                     }) { Icon(Icons.Filled.Lightbulb, null); Text(" Best") }
+                    OutlinedButton(enabled = !thinking, onClick = {
+                        thinking = true
+                        scope.launch {
+                            val result = runCatching { StockfishEngine.analyse(context, game.fen()) }
+                            result.onSuccess { lines ->
+                                val uci = lines.lastOrNull { it.startsWith("bestmove ") }?.split(" ")?.getOrNull(1)
+                                val depth = lines.lastOrNull { it.startsWith("info depth ") }
+                                    ?.substringAfter("info depth ")?.substringBefore(' ') ?: "?"
+                                if (uci != null && uci.length >= 4 && uci[0] in 'a'..'h' && uci[1] in '1'..'8'
+                                    && uci[2] in 'a'..'h' && uci[3] in '1'..'8') {
+                                    val from = (uci[1] - '1') * 8 + (uci[0] - 'a')
+                                    val to = (uci[3] - '1') * 8 + (uci[2] - 'a')
+                                    arrow = Triple(version, from, to)
+                                    coach = "Stockfish 19 (depth $depth): best move $uci."
+                                } else {
+                                    coach = "Stockfish finished, but did not return a legal best-move line."
+                                }
+                            }.onFailure { error ->
+                                coach = "Stockfish unavailable: ${error.message ?: "unknown error"}"
+                            }
+                            thinking = false
+                        }
+                    }) { Text("Stockfish") }
                     if (status.startsWith("Checkmate") || status.startsWith("Draw")) {
                         OutlinedButton(enabled = !thinking, onClick = {
                             thinking = true
