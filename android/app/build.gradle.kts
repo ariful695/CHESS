@@ -25,7 +25,6 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("net.java.dev.jna:jna:5.17.0@aar")
-    implementation("io.github.sceneview:sceneview:4.18.0")
     implementation("app.rive:rive-android:11.17.2")
     implementation("com.github.luben:zstd-jni:1.5.6-9@aar")
 }

@@ -116,7 +116,6 @@ private fun ChessScreen() {
     fun bump(key: String, by: Int = 1) { prefs.edit().putInt(key, prefs.getInt(key, 0) + by).apply(); saved++ }
 
     var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
-    var boardMode by remember { mutableStateOf(BoardRenderMode.fromStored(prefs.getInt("board_mode", 1))) }
     var stockfishReport by remember { mutableStateOf("") }
     var level by remember { mutableIntStateOf(1) }
     var lesson by remember { mutableStateOf<Int?>(null) }
@@ -340,42 +339,7 @@ private fun ChessScreen() {
                 infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "check")
             val onTap by rememberUpdatedState<(Int) -> Unit> { tap(it) }
             val pieces by rememberUpdatedState(squares)
-            if (boardMode == BoardRenderMode.PERSPECTIVE) {
-                Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f)) {
-                    ThreeDimensionalBoard(
-                        modifier = Modifier.fillMaxSize(),
-                        squares = squares,
-                        pieces = sprites,
-                        captured = tracker.lost,
-                        selected = selected,
-                        check = check,
-                        last = last,
-                        targets = targets,
-                        light = t.light,
-                        dark = t.dark,
-                        onSquareTap = { onTap(it) }
-                    )
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = lesson == null && status.let { it.startsWith("Checkmate") || it.startsWith("Draw") },
-                        modifier = Modifier.align(Alignment.Center).zIndex(5f),
-                        enter = scaleIn(spring(0.45f, 250f)) + fadeIn(),
-                        exit = fadeOut()
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = Color(0xE6101418),
-                            shadowElevation = 16.dp
-                        ) {
-                            Text(
-                                shown(status),
-                                Modifier.padding(horizontal = 28.dp, vertical = 22.dp),
-                                color = Color(0xFFFFD166),
-                                style = MaterialTheme.typography.headlineSmall
-                            )
-                        }
-                    }
-                }
-            } else BoxWithConstraints(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f)
+            BoxWithConstraints(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f)
                 .graphicsLayer {
                     rotationX = 0f
                     cameraDistance = 12f * density
@@ -499,7 +463,6 @@ private fun ChessScreen() {
                         onDragCancel = { drag = null })
                 }.pointerInput(px) { detectTapGestures { onTap(squareAt(it)) } })
             }
-            }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -579,16 +542,6 @@ private fun ChessScreen() {
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text("BOARD VIEW", color = Color.White.copy(alpha = 0.72f),
-                    style = MaterialTheme.typography.labelSmall)
-                BoardModeSelector(boardMode = boardMode, onModeChange = { mode ->
-                    boardMode = mode
-                    prefs.edit().putInt("board_mode", mode.storedValue).apply()
-                })
-                if (boardMode == BoardRenderMode.PERSPECTIVE) {
-                    Text("Drag to orbit • Pinch to zoom • Two fingers to pan",
-                        color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                }
                 Text("BOARD THEME", color = Color.White.copy(alpha = 0.72f),
                     style = MaterialTheme.typography.labelSmall)
                 Row(
