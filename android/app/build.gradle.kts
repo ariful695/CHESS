@@ -27,4 +27,5 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     implementation("app.rive:rive-android:11.17.2")
     implementation("com.github.luben:zstd-jni:1.5.6-9@aar")
+    testImplementation("junit:junit:4.13.2")
 }

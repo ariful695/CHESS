@@ -29,27 +29,53 @@ data class ChessPuzzle(
     }
 
     companion object {
-        /** Parses one RFC-4180-style CSV record, including quoted fields and escaped quotes. */
+        /**
+         * Parses a single physical CSV record. Quoted commas and doubled quotes are
+         * supported; multiline fields are rejected because the importer is line-based.
+         * Malformed quote placement is rejected instead of silently shifting columns.
+         */
         fun fromCsvLine(line: String): ChessPuzzle? {
+            if ('\n' in line || '\r' in line) return null
             val fields = mutableListOf<String>()
             val cell = StringBuilder()
             var quoted = false
+            var closedQuote = false
+            var atFieldStart = true
             var i = 0
             while (i < line.length) {
                 val ch = line[i]
                 when {
-                    ch == '"' && quoted && i + 1 < line.length && line[i + 1] == '"' -> {
-                        cell.append('"'); i++
+                    quoted && ch == '"' && i + 1 < line.length && line[i + 1] == '"' -> {
+                        cell.append('"')
+                        i++
                     }
-                    ch == '"' -> quoted = !quoted
-                    ch == ',' && !quoted -> { fields += cell.toString(); cell.setLength(0) }
-                    else -> cell.append(ch)
+                    quoted && ch == '"' -> {
+                        quoted = false
+                        closedQuote = true
+                    }
+                    quoted -> cell.append(ch)
+                    closedQuote && ch != ',' -> return null
+                    ch == ',' -> {
+                        fields += cell.toString()
+                        cell.setLength(0)
+                        closedQuote = false
+                        atFieldStart = true
+                    }
+                    ch == '"' && atFieldStart -> {
+                        quoted = true
+                        atFieldStart = false
+                    }
+                    ch == '"' -> return null
+                    else -> {
+                        cell.append(ch)
+                        atFieldStart = false
+                    }
                 }
                 i++
             }
             if (quoted) return null
             fields += cell.toString()
-            if (fields.size < 9 || fields[0] == "PuzzleId") return null
+            if (fields.size != 9 || fields[0] == "PuzzleId") return null
             return runCatching {
                 ChessPuzzle(
                     id = fields[0],
