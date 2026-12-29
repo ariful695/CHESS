@@ -488,7 +488,10 @@ private fun ChessScreen() {
                 }.pointerInput(px) { detectTapGestures { onTap(squareAt(it)) } })
             }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 if (lesson == null && opening == null) {
                     Button(enabled = !thinking, onClick = { open(null) }) { Icon(Icons.Filled.Refresh, null); Text(" New") }
                     if (!friend) OutlinedButton(enabled = !thinking, onClick = { game.undo(); selected = null; last = emptyList(); version++ }) { Icon(Icons.AutoMirrored.Filled.Undo, null); Text(" Undo") }
@@ -535,13 +538,19 @@ private fun ChessScreen() {
                     }
                 } else Button(enabled = !thinking, onClick = { rush = 0; tab = if (opening != null) 2 else 0 }) { Text("Back") }
             }
-            if (lesson == null && opening == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (lesson == null && opening == null) Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf("Rosie (easy)", "Max (attacker)", "Vera (defender)").forEachIndexed { n, label ->
                     FilterChip(selected = !friend && level == n + 1, enabled = !thinking, onClick = { level = n + 1; friend = false; open(null) }, label = { Text(label) })
                 }
                 FilterChip(selected = friend, enabled = !thinking, onClick = { friend = true; open(null) }, label = { Text("Friend") })
             }
-            if (lesson == null && opening == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (lesson == null && opening == null) Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf(0, 5, 10).forEach { m ->
                     FilterChip(selected = minutes == m, enabled = !thinking, onClick = { minutes = m; open(null) },
                         label = { Text(if (m == 0) "No clock" else "$m min") })
@@ -551,9 +560,12 @@ private fun ChessScreen() {
                 boardMode = mode
                 prefs.edit().putInt("board_mode", mode.storedValue).apply()
             })
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 themes.forEachIndexed { n, b ->
-                    FilterChip(selected = theme == n, label = { Text(b.name) },
+                    FilterChip(selected = theme == n, label = { Text(b.name, maxLines = 1, softWrap = false) },
                         onClick = { theme = n; prefs.edit().putInt("theme", n).apply() })
                 }
             }
