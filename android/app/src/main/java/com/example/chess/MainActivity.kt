@@ -117,8 +117,6 @@ private fun ChessScreen() {
 
     var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
     var boardMode by remember { mutableStateOf(BoardRenderMode.fromStored(prefs.getInt("board_mode", 1))) }
-    var cameraYaw by remember { mutableFloatStateOf(0f) }
-    var cameraTilt by remember { mutableFloatStateOf(12f) }
     var stockfishReport by remember { mutableStateOf("") }
     var level by remember { mutableIntStateOf(1) }
     var lesson by remember { mutableStateOf<Int?>(null) }
@@ -345,11 +343,7 @@ private fun ChessScreen() {
             if (boardMode == BoardRenderMode.PERSPECTIVE) {
                 Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1f)) {
                     ThreeDimensionalBoard(
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                            rotationY = cameraYaw
-                            rotationX = cameraTilt
-                            cameraDistance = 14f * density
-                        },
+                        modifier = Modifier.fillMaxSize(),
                         squares = squares,
                         pieces = sprites,
                         captured = tracker.lost,
@@ -586,14 +580,8 @@ private fun ChessScreen() {
                 prefs.edit().putInt("board_mode", mode.storedValue).apply()
             })
             if (boardMode == BoardRenderMode.PERSPECTIVE) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { cameraYaw = (cameraYaw - 12f).coerceAtLeast(-36f) }) { Text("Orbit ◀") }
-                    OutlinedButton(onClick = { cameraYaw = (cameraYaw + 12f).coerceAtMost(36f) }) { Text("Orbit ▶") }
-                    OutlinedButton(onClick = { cameraTilt = (cameraTilt + 5f).coerceAtMost(32f) }) { Text("Tilt +") }
-                    OutlinedButton(onClick = { cameraTilt = (cameraTilt - 5f).coerceAtLeast(0f) }) { Text("Tilt −") }
-                    TextButton(onClick = { cameraYaw = 0f; cameraTilt = 12f }) { Text("Reset") }
-                }
+                Text("Drag to orbit • Pinch to zoom • Two fingers to pan", color = Color.LightGray,
+                    style = MaterialTheme.typography.labelSmall)
             }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
