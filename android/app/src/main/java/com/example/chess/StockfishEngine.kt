@@ -107,9 +107,9 @@ object StockfishEngine {
                         else -> "Blunder"
                     }
                     val explanation = if (sameMove) {
-                        "Stockfish found this as the top move at depth \${before.depth}."
+                        "Stockfish found this as the top move at depth ${before.depth}."
                     } else {
-                        "Stockfish preferred \${uciText(before.bestMove)} at depth \${before.depth}; estimated win-chance loss: \${"%.1f".format(loss)} percentage points."
+                        "Stockfish preferred ${uciText(before.bestMove)} at depth ${before.depth}; estimated win-chance loss: ${"%.1f".format(loss)} percentage points."
                     }
                     MoveReview(
                         moveNumber = item.moveNumber,
