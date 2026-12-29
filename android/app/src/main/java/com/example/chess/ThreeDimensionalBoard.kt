@@ -15,6 +15,7 @@ import io.github.sceneview.RenderQuality
 import io.github.sceneview.SceneView
 import io.github.sceneview.SurfaceType
 import io.github.sceneview.rememberEngine
+import io.github.sceneview.rememberCameraNode
 import io.github.sceneview.rememberMaterialLoader
 import io.github.sceneview.rememberModelInstance
 import io.github.sceneview.rememberModelLoader
@@ -43,6 +44,11 @@ internal fun ThreeDimensionalBoard(
     val engine = rememberEngine()
     val materialLoader = rememberMaterialLoader(engine)
     val modelLoader = rememberModelLoader(engine)
+    // Explicit close three-quarter framing keeps the full board readable.
+    val cameraNode = rememberCameraNode(engine) {
+        position = Position(0f, 2.2f, 2.7f)
+        lookAt(Position(0f, 0f, 0f))
+    }
 
     val lightSquare = androidx.compose.runtime.remember(materialLoader, light) {
         materialLoader.createColorInstance(light, roughness = 0.82f)
@@ -72,7 +78,8 @@ internal fun ThreeDimensionalBoard(
         engine = engine,
         materialLoader = materialLoader,
         modelLoader = modelLoader,
-        renderQuality = RenderQuality.Performance,
+        cameraNode = cameraNode,
+        renderQuality = RenderQuality.Default,
         autoCenterContent = false,
         onTouchEvent = { event, hit ->
             if (event.actionMasked == MotionEvent.ACTION_UP) {
@@ -85,7 +92,7 @@ internal fun ThreeDimensionalBoard(
         }
     ) {
         // Keep real-time shadows disabled for stable frame times on entry-level Android GPUs.
-        LightNode(type = LightManager.Type.SUN, intensity = 24_000f, apply = { castShadows(false) })
+        LightNode(type = LightManager.Type.SUN, intensity = 10_000f, apply = { castShadows(false) })
 
         CubeNode(
             size = Size(1.82f, 0.10f, 1.82f),

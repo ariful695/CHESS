@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,18 +25,19 @@ fun BoardModeSelector(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         FilterChip(
             selected = boardMode == BoardRenderMode.CLASSIC,
             onClick = { onModeChange(BoardRenderMode.CLASSIC) },
-            label = { Text("Classic 2D", maxLines = 1, softWrap = false) }
+            label = { Text("2D Board", maxLines = 1, softWrap = false) }
         )
         FilterChip(
             selected = boardMode == BoardRenderMode.PERSPECTIVE,
             onClick = { onModeChange(BoardRenderMode.PERSPECTIVE) },
-            label = { Text("Full 3D", maxLines = 1, softWrap = false) }
+            label = { Text("3D Board", maxLines = 1, softWrap = false) }
         )
     }
 }

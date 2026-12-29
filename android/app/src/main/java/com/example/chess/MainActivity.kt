@@ -575,21 +575,31 @@ private fun ChessScreen() {
                         label = { Text(if (m == 0) "No clock" else "$m min") })
                 }
             }
-            BoardModeSelector(boardMode = boardMode, onModeChange = { mode ->
-                boardMode = mode
-                prefs.edit().putInt("board_mode", mode.storedValue).apply()
-            })
-            if (boardMode == BoardRenderMode.PERSPECTIVE) {
-                Text("Drag to orbit • Pinch to zoom • Two fingers to pan", color = Color.LightGray,
-                    style = MaterialTheme.typography.labelSmall)
-            }
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                themes.forEachIndexed { n, b ->
-                    FilterChip(selected = theme == n, label = { Text(b.name, maxLines = 1, softWrap = false) },
-                        onClick = { theme = n; prefs.edit().putInt("theme", n).apply() })
+                Text("BOARD VIEW", color = Color.White.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.labelSmall)
+                BoardModeSelector(boardMode = boardMode, onModeChange = { mode ->
+                    boardMode = mode
+                    prefs.edit().putInt("board_mode", mode.storedValue).apply()
+                })
+                if (boardMode == BoardRenderMode.PERSPECTIVE) {
+                    Text("Drag to orbit • Pinch to zoom • Two fingers to pan",
+                        color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                }
+                Text("BOARD THEME", color = Color.White.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.labelSmall)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    themes.forEachIndexed { n, b ->
+                        FilterChip(selected = theme == n, label = { Text(b.name, maxLines = 1, softWrap = false) },
+                            onClick = { theme = n; prefs.edit().putInt("theme", n).apply() })
+                    }
                 }
             }
         }
