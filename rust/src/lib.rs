@@ -273,62 +273,6 @@ impl Game {
         };
         s.to_string()
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn perft(b: &Board, d: u8) -> u64 {
-        if d == 0 { return 1; }
-        moves(b).into_iter().map(|m| { let mut n = b.clone(); n.play_unchecked(m); perft(&n, d - 1) }).sum()
-    }
-    #[test]
-    fn kiwipete() {
-        let b: Board = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1".parse().unwrap();
-        assert_eq!(perft(&b, 4), 4_085_603);
-    }
-    #[test]
-    fn fools_mate_and_undo() {
-        let g = Game::new();
-        for (f, t) in [(13, 21), (52, 36), (14, 30), (59, 31)] { assert!(g.play(f, t)); }
-        assert_eq!(g.status(), "Checkmate, you lost");
-        g.undo();
-        assert_eq!(g.status(), "Your move");
-        assert_eq!(g.bot_move(3).len(), 2);
-    }
-    #[test]
-    fn lessons_are_playable() {
-        let src = include_str!("../../android/app/src/main/java/com/example/chess/Lessons.kt");
-        let mut n = 0;
-        for line in src.lines().filter(|l| l.trim_start().starts_with("Lesson(\"")) {
-            let q: Vec<&str> = line.split('"').collect();
-            let (fen, mv, mate) = (q[5], q[7], q[9].contains("mate"));
-            fen.parse::<Board>().unwrap();
-            let sq = |s: &str| s.parse::<Square>().unwrap() as u8;
-            let g = Game::from_fen(fen.into());
-            assert!(g.play(sq(&mv[0..2]), sq(&mv[2..4])), "{line}");
-            assert_eq!(g.status().starts_with("Checkmate"), mate, "{line}");
-            n += 1;
-        }
-        assert_eq!(n, 20);
-    }
-    #[test]
-    fn openings_are_legal() {
-        let src = include_str!("../../android/app/src/main/java/com/example/chess/Openings.kt");
-        for line in src.lines().filter(|l| l.trim_start().starts_with("Opening(\"")) {
-            let g = Game::new();
-            for mv in line.split('"').nth(5).unwrap().split(' ') {
-                let sq = |s: &str| s.parse::<Square>().unwrap() as u8;
-                assert!(g.play(sq(&mv[0..2]), sq(&mv[2..4])), "{line} {mv}");
-            }
-        }
-    }
-    #[test]
-    fn advice_finds_mate() {
-        let a = Game::from_fen("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1".into()).advise().unwrap();
-        assert_eq!((a.from, a.to), (0, 56));
-        assert!(a.text.contains("checkmate"));
-    }
     /// Reviews every recorded ply using the built-in search engine.
     /// Scores are normalized to White's perspective; loss is measured in win-chance points.
     pub fn review_game(&self) -> Vec<MoveReview> {
@@ -394,5 +338,62 @@ mod tests {
         }
         report
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn perft(b: &Board, d: u8) -> u64 {
+        if d == 0 { return 1; }
+        moves(b).into_iter().map(|m| { let mut n = b.clone(); n.play_unchecked(m); perft(&n, d - 1) }).sum()
+    }
+    #[test]
+    fn kiwipete() {
+        let b: Board = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1".parse().unwrap();
+        assert_eq!(perft(&b, 4), 4_085_603);
+    }
+    #[test]
+    fn fools_mate_and_undo() {
+        let g = Game::new();
+        for (f, t) in [(13, 21), (52, 36), (14, 30), (59, 31)] { assert!(g.play(f, t)); }
+        assert_eq!(g.status(), "Checkmate, you lost");
+        g.undo();
+        assert_eq!(g.status(), "Your move");
+        assert_eq!(g.bot_move(3).len(), 2);
+    }
+    #[test]
+    fn lessons_are_playable() {
+        let src = include_str!("../../android/app/src/main/java/com/example/chess/Lessons.kt");
+        let mut n = 0;
+        for line in src.lines().filter(|l| l.trim_start().starts_with("Lesson(\"")) {
+            let q: Vec<&str> = line.split('"').collect();
+            let (fen, mv, mate) = (q[5], q[7], q[9].contains("mate"));
+            fen.parse::<Board>().unwrap();
+            let sq = |s: &str| s.parse::<Square>().unwrap() as u8;
+            let g = Game::from_fen(fen.into());
+            assert!(g.play(sq(&mv[0..2]), sq(&mv[2..4])), "{line}");
+            assert_eq!(g.status().starts_with("Checkmate"), mate, "{line}");
+            n += 1;
+        }
+        assert_eq!(n, 20);
+    }
+    #[test]
+    fn openings_are_legal() {
+        let src = include_str!("../../android/app/src/main/java/com/example/chess/Openings.kt");
+        for line in src.lines().filter(|l| l.trim_start().starts_with("Opening(\"")) {
+            let g = Game::new();
+            for mv in line.split('"').nth(5).unwrap().split(' ') {
+                let sq = |s: &str| s.parse::<Square>().unwrap() as u8;
+                assert!(g.play(sq(&mv[0..2]), sq(&mv[2..4])), "{line} {mv}");
+            }
+        }
+    }
+    #[test]
+    fn advice_finds_mate() {
+        let a = Game::from_fen("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1".into()).advise().unwrap();
+        assert_eq!((a.from, a.to), (0, 56));
+        assert!(a.text.contains("checkmate"));
+    }
+
 
 }
