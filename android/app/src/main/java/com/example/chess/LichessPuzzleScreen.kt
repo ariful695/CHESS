@@ -158,7 +158,7 @@ fun LichessPuzzleScreen(onClose: () -> Unit) {
         val p = puzzle ?: return
         if (busy || solved) return
         val from = selected
-        val targets = from?.let { g.targets(it.toUByte()).map(Int::toInt) }.orEmpty()
+        val targets = from?.let { g.targets(it.toUByte()).map { it.toInt() } }.orEmpty()
         if (from == null || square !in targets) {
             selected = square.takeIf { g.squares()[it] != '.' }
             return
@@ -222,7 +222,7 @@ fun LichessPuzzleScreen(onClose: () -> Unit) {
             val g = game!!
             val squares = remember(g, revision) { g.squares() }
             val targets = remember(g, revision, selected) {
-                selected?.let { g.targets(it.toUByte()).map(Int::toInt).toSet() }.orEmpty()
+                selected?.let { g.targets(it.toUByte()).map { it.toInt() }.toSet() }.orEmpty()
             }
             Text("Rating ${p.rating}  •  ${p.themes.take(4).joinToString(" · ")}", color = Color(0xFFFFD166))
             PuzzleBoard(squares, selected, targets, ::tap)
