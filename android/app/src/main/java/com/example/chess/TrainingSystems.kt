@@ -201,6 +201,20 @@ class StockfishUci(private val executablePath: String) : AutoCloseable {
         }
         if (lines.none { it.startsWith("bestmove ") }) {
             runCatching { send("stop") }
+            val stopDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1_500L)
+            var stopped = false
+            while (true) {
+                val remaining = stopDeadline - System.nanoTime()
+                if (remaining <= 0) break
+                val line = outputLines.poll(remaining, TimeUnit.NANOSECONDS) ?: break
+                if (line.startsWith("bestmove ")) {
+                    lines += line
+                    stopped = true
+                    break
+                }
+            }
+            // Never let a late bestmove from a timed-out search contaminate the next position.
+            if (!stopped) close()
         }
         return lines
     }
