@@ -158,7 +158,7 @@ fun LichessPuzzleScreen(onClose: () -> Unit) {
         val p = puzzle ?: return
         if (busy || solved) return
         val from = selected
-        val targets = from?.let { g.targets(it.toUByte()).map { it.toInt() } }.orEmpty()
+        val targets = from?.let { origin -> g.targets(origin.toUByte()).map { target -> target.toInt() } }.orEmpty()
         if (from == null || square !in targets) {
             selected = square.takeIf { g.squares()[it] != '.' }
             return
@@ -210,7 +210,7 @@ fun LichessPuzzleScreen(onClose: () -> Unit) {
                     }.onFailure { message = "Import failed: ${it.message ?: "unknown error"}" }
                     busy = false
                 }
-            }, Modifier.fillMaxWidth()) { Text(if (busy) "Importing…" else "Download Lichess puzzle database") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Importing…" else "Download Lichess puzzle database") }
             if (busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("${bytes / (1024 * 1024)} MB streamed • $imported saved", color = Color.LightGray)
@@ -222,7 +222,7 @@ fun LichessPuzzleScreen(onClose: () -> Unit) {
             val g = game!!
             val squares = remember(g, revision) { g.squares() }
             val targets = remember(g, revision, selected) {
-                selected?.let { g.targets(it.toUByte()).map { it.toInt() }.toSet() }.orEmpty()
+                selected?.let { origin -> g.targets(origin.toUByte()).map { target -> target.toInt() }.toSet() }.orEmpty()
             }
             Text("Rating ${p.rating}  •  ${p.themes.take(4).joinToString(" · ")}", color = Color(0xFFFFD166))
             PuzzleBoard(squares, selected, targets, ::tap)

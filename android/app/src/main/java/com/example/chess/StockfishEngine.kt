@@ -106,10 +106,11 @@ object StockfishEngine {
                         loss < 20.0 -> "Mistake"
                         else -> "Blunder"
                     }
+                    val lossLabel = String.format(java.util.Locale.US, "%.1f", loss)
                     val explanation = if (sameMove) {
                         "Stockfish found this as the top move at depth ${before.depth}."
                     } else {
-                        "Stockfish preferred ${uciText(before.bestMove)} at depth ${before.depth}; estimated win-chance loss: ${"%.1f".format(loss)} percentage points."
+                        "Stockfish preferred ${uciText(before.bestMove)} at depth ${before.depth}; estimated win-chance loss: $lossLabel percentage points."
                     }
                     MoveReview(
                         moveNumber = item.moveNumber,
