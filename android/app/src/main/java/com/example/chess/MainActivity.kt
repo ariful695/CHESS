@@ -566,6 +566,8 @@ private fun ChessScreen() {
     }
 }
 
+}
+
 @Composable
 private fun Loading() {
     Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
